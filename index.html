@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>箇条書き → ToDoリスト変換</title>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://apis.google.com/js/api.js" async defer></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f5f5f5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            background-color: #4A90D9;
+            color: white;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        header h1 {
+            font-size: 24px;
+            font-weight: 600;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            gap: 20px;
+            padding: 20px;
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .input-section,
+        .output-section {
+            flex: 1;
+            background-color: white;
+            border-radius: 8px;
+            padding: 24px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .input-section h2,
+        .output-section h2 {
+            font-size: 18px;
+            margin-bottom: 16px;
+            color: #333;
+        }
+
+        textarea {
+            flex: 1;
+            min-height: 300px;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: inherit;
+            resize: vertical;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #4A90D9;
+        }
+
+        textarea::placeholder {
+            color: #999;
+        }
+
+        .convert-button {
+            margin-top: 16px;
+            padding: 12px 24px;
+            background-color: #4A90D9;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+
+        .convert-button:hover {
+            background-color: #3a7bc8;
+        }
+
+        .convert-button:active {
+            background-color: #2d6bb7;
+        }
+
+        .todo-list {
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .todo-item {
+            display: flex;
+            align-items: center;
+            padding: 12px;
+            border-bottom: 1px solid #f0f0f0;
+            transition: background-color 0.2s;
+        }
+
+        .todo-item:hover {
+            background-color: #f9f9f9;
+        }
+
+        .todo-item:last-child {
+            border-bottom: none;
+        }
+
+        .todo-checkbox {
+            width: 20px;
+            height: 20px;
+            margin-right: 12px;
+            cursor: pointer;
+            accent-color: #4A90D9;
+        }
+
+        .todo-text {
+            flex: 1;
+            font-size: 15px;
+            line-height: 1.5;
+            color: #333;
+            transition: all 0.3s;
+        }
+
+        .todo-text.completed {
+            text-decoration: line-through;
+            opacity: 0.6;
+            color: #888;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #999;
+            padding: 40px 20px;
+            font-size: 15px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+            padding-bottom: 16px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .control-button {
+            padding: 8px 16px;
+            background-color: #f5f5f5;
+            color: #666;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .control-button:hover {
+            background-color: #e8e8e8;
+            border-color: #d0d0d0;
+        }
+
+        .control-button.primary {
+            background-color: #4A90D9;
+            color: white;
+            border-color: #4A90D9;
+        }
+
+        .control-button.primary:hover {
+            background-color: #3a7bc8;
+            border-color: #3a7bc8;
+        }
+
+        .export-section {
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 2px solid #f0f0f0;
+        }
+
+        .export-info {
+            font-size: 12px;
+            color: #666;
+            margin-top: 8px;
+            line-height: 1.5;
+        }
+
+        footer {
+            background-color: white;
+            padding: 16px;
+            text-align: center;
+            color: #666;
+            font-size: 14px;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        @media (max-width: 768px) {
+            main {
+                flex-direction: column;
+            }
+
+            .input-section,
+            .output-section {
+                min-height: 400px;
+            }
+
+            textarea {
+                min-height: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>箇条書き → ToDoリスト変換</h1>
+    </header>
+
+    <main>
+        <section class="input-section">
+            <h2>📝 入力エリア</h2>
+            <textarea id="inputText" placeholder="箇条書きを入力してください（例：- 牛乳を買う）&#10;&#10;対応フォーマット：&#10;- 項目1&#10;・ 項目2&#10;* 項目3&#10;• 項目4&#10;1. 項目5&#10;2) 項目6"></textarea>
+            <button class="convert-button" id="convertButton">ToDoリストに変換</button>
+        </section>
+
+        <section class="output-section">
+            <h2>✅ ToDoリスト</h2>
+            <div class="controls" id="controls" style="display: none;">
+                <button class="control-button" id="selectAllButton">全て選択</button>
+                <button class="control-button" id="deselectAllButton">全て解除</button>
+                <button class="control-button" id="deleteCompletedButton">完了済みを削除</button>
+            </div>
+            <div class="export-section" id="exportSection" style="display: none;">
+                <button class="control-button primary" id="exportToGoogleButton">📋 Google ToDoリストにエクスポート</button>
+                <div class="export-info">未完了のタスクをGoogle ToDoリストに追加します</div>
+            </div>
+            <div class="todo-list" id="todoList">
+                <div class="empty-state">変換結果がここに表示されます</div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>箇条書きテキストを簡単にToDoリストに変換できます</p>
+    </footer>
+
+    <script>
+        class TodoConverter {
+            constructor() {
+                this.todos = [];
+                this.inputText = document.getElementById('inputText');
+                this.convertButton = document.getElementById('convertButton');
+                this.todoList = document.getElementById('todoList');
+                this.controls = document.getElementById('controls');
+                this.exportSection = document.getElementById('exportSection');
+                this.selectAllButton = document.getElementById('selectAllButton');
+                this.deselectAllButton = document.getElementById('deselectAllButton');
+                this.deleteCompletedButton = document.getElementById('deleteCompletedButton');
+                this.exportToGoogleButton = document.getElementById('exportToGoogleButton');
+
+                // Google API設定
+                this.CLIENT_ID = 'YOUR_CLIENT_ID'; // ユーザーが設定する必要があります
+                this.API_KEY = 'YOUR_API_KEY'; // ユーザーが設定する必要があります
+                this.DISCOVERY_DOC = 'https://www.googleapis.com/discovery/v1/apis/tasks/v1/rest';
+                this.SCOPES = 'https://www.googleapis.com/auth/tasks';
+                this.tokenClient = null;
+                this.gapiInited = false;
+                this.gisInited = false;
+
+                this.initEventListeners();
+                this.loadFromStorage();
+                this.initGoogleAPI();
+            }
+
+            initEventListeners() {
+                this.convertButton.addEventListener('click', () => this.convertToTodoList());
+                this.selectAllButton.addEventListener('click', () => this.selectAll());
+                this.deselectAllButton.addEventListener('click', () => this.deselectAll());
+                this.deleteCompletedButton.addEventListener('click', () => this.deleteCompleted());
+                this.exportToGoogleButton.addEventListener('click', () => this.handleExportToGoogle());
+
+                // Enterキーでの変換（Ctrl/Cmd + Enter）
+                this.inputText.addEventListener('keydown', (e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                        this.convertToTodoList();
+                    }
+                });
+            }
+
+            async initGoogleAPI() {
+                // Google APIの初期化（簡易版）
+                // 実際の使用には、Google Cloud Consoleでプロジェクトを作成し、
+                // CLIENT_IDとAPI_KEYを取得する必要があります
+            }
+
+            parseInput(text) {
+                const lines = text.split('\n');
+                const todos = [];
+
+                // 対応する箇条書きパターン
+                const patterns = [
+                    /^[\s]*[-・*•]\s+(.+)$/,    // 記号型
+                    /^[\s]*\d+[.)]\s+(.+)$/,   // 番号型
+                ];
+
+                for (const line of lines) {
+                    // 空行または空白のみの行はスキップ
+                    if (!line.trim()) continue;
+
+                    let matched = false;
+                    for (const pattern of patterns) {
+                        const match = line.match(pattern);
+                        if (match) {
+                            todos.push({
+                                id: Date.now() + Math.random().toString(36).substr(2, 9),
+                                text: match[1].trim(),
+                                completed: false
+                            });
+                            matched = true;
+                            break;
+                        }
+                    }
+
+                    // パターンにマッチしない場合でも、テキストがあれば追加
+                    if (!matched && line.trim()) {
+                        todos.push({
+                            id: Date.now() + Math.random().toString(36).substr(2, 9),
+                            text: line.trim(),
+                            completed: false
+                        });
+                    }
+                }
+
+                return todos;
+            }
+
+            convertToTodoList() {
+                const inputValue = this.inputText.value.trim();
+
+                if (!inputValue) {
+                    alert('箇条書きを入力してください');
+                    this.inputText.focus();
+                    return;
+                }
+
+                this.todos = this.parseInput(inputValue);
+                this.render();
+                this.saveToStorage();
+            }
+
+            render() {
+                if (this.todos.length === 0) {
+                    this.todoList.innerHTML = '<div class="empty-state">変換結果がここに表示されます</div>';
+                    this.controls.style.display = 'none';
+                    this.exportSection.style.display = 'none';
+                    return;
+                }
+
+                this.controls.style.display = 'flex';
+                this.exportSection.style.display = 'block';
+                this.todoList.innerHTML = '';
+
+                this.todos.forEach((todo) => {
+                    const todoItem = document.createElement('div');
+                    todoItem.className = 'todo-item';
+
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.className = 'todo-checkbox';
+                    checkbox.checked = todo.completed;
+                    checkbox.addEventListener('change', () => this.toggleTodo(todo.id));
+
+                    const textSpan = document.createElement('span');
+                    textSpan.className = 'todo-text';
+                    if (todo.completed) {
+                        textSpan.classList.add('completed');
+                    }
+                    textSpan.textContent = todo.text;
+
+                    todoItem.appendChild(checkbox);
+                    todoItem.appendChild(textSpan);
+                    this.todoList.appendChild(todoItem);
+                });
+            }
+
+            toggleTodo(id) {
+                const todo = this.todos.find(t => t.id === id);
+                if (todo) {
+                    todo.completed = !todo.completed;
+                    this.render();
+                    this.saveToStorage();
+                }
+            }
+
+            selectAll() {
+                this.todos.forEach(todo => todo.completed = true);
+                this.render();
+                this.saveToStorage();
+            }
+
+            deselectAll() {
+                this.todos.forEach(todo => todo.completed = false);
+                this.render();
+                this.saveToStorage();
+            }
+
+            deleteCompleted() {
+                const completedCount = this.todos.filter(t => t.completed).length;
+                
+                if (completedCount === 0) {
+                    alert('完了済みの項目がありません');
+                    return;
+                }
+
+                if (confirm(`${completedCount}件の完了済み項目を削除しますか？`)) {
+                    this.todos = this.todos.filter(todo => !todo.completed);
+                    this.saveToStorage();
+                    this.render();
+                }
+            }
+
+            handleExportToGoogle() {
+                const incompleteTodos = this.todos.filter(todo => !todo.completed);
+                
+                if (incompleteTodos.length === 0) {
+                    alert('エクスポートする未完了のタスクがありません');
+                    return;
+                }
+
+                // Google Tasks APIの代わりに、テキスト形式でコピー可能にする
+                this.exportAsText(incompleteTodos);
+            }
+
+            exportAsText(todos) {
+                const text = todos.map(todo => todo.text).join('\n');
+                
+                // クリップボードにコピー
+                navigator.clipboard.writeText(text).then(() => {
+                    alert(`${todos.length}件のタスクをクリップボードにコピーしました！\n\nGoogle ToDoリストを開いて貼り付けてください。\n\nhttps://tasks.google.com/`);
+                    
+                    // Google Tasksを新しいタブで開く
+                    if (confirm('Google ToDoリストを開きますか？')) {
+                        window.open('https://tasks.google.com/', '_blank');
+                    }
+                }).catch(() => {
+                    // クリップボードAPIが使えない場合
+                    const modal = this.createTextModal(text, todos.length);
+                    document.body.appendChild(modal);
+                });
+            }
+
+            createTextModal(text, count) {
+                const modal = document.createElement('div');
+                modal.style.cssText = `
+                    position: fixed;
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    background: rgba(0,0,0,0.5);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    z-index: 1000;
+                `;
+
+                const content = document.createElement('div');
+                content.style.cssText = `
+                    background: white;
+                    padding: 24px;
+                    border-radius: 8px;
+                    max-width: 500px;
+                    width: 90%;
+                `;
+
+                const title = document.createElement('h3');
+                title.textContent = `${count}件のタスク`;
+                title.style.marginBottom = '16px';
+
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.readOnly = true;
+                textarea.style.cssText = `
+                    width: 100%;
+                    height: 200px;
+                    padding: 12px;
+                    border: 2px solid #e0e0e0;
+                    border-radius: 6px;
+                    font-family: inherit;
+                    margin-bottom: 16px;
+                `;
+
+                const info = document.createElement('p');
+                info.textContent = 'このテキストをコピーして、Google ToDoリストに貼り付けてください。';
+                info.style.cssText = 'font-size: 14px; color: #666; margin-bottom: 16px;';
+
+                const buttonContainer = document.createElement('div');
+                buttonContainer.style.cssText = 'display: flex; gap: 8px; justify-content: flex-end;';
+
+                const copyButton = document.createElement('button');
+                copyButton.textContent = 'コピー';
+                copyButton.className = 'control-button primary';
+                copyButton.onclick = () => {
+                    textarea.select();
+                    document.execCommand('copy');
+                    copyButton.textContent = 'コピーしました！';
+                    setTimeout(() => {
+                        copyButton.textContent = 'コピー';
+                    }, 2000);
+                };
+
+                const openButton = document.createElement('button');
+                openButton.textContent = 'Google ToDoを開く';
+                openButton.className = 'control-button primary';
+                openButton.onclick = () => {
+                    window.open('https://tasks.google.com/', '_blank');
+                };
+
+                const closeButton = document.createElement('button');
+                closeButton.textContent = '閉じる';
+                closeButton.className = 'control-button';
+                closeButton.onclick = () => modal.remove();
+
+                buttonContainer.appendChild(copyButton);
+                buttonContainer.appendChild(openButton);
+                buttonContainer.appendChild(closeButton);
+
+                content.appendChild(title);
+                content.appendChild(textarea);
+                content.appendChild(info);
+                content.appendChild(buttonContainer);
+                modal.appendChild(content);
+
+                modal.onclick = (e) => {
+                    if (e.target === modal) modal.remove();
+                };
+
+                return modal;
+            }
+
+            saveToStorage() {
+                try {
+                    localStorage.setItem('todos', JSON.stringify(this.todos));
+                } catch (e) {
+                    // 保存エラーは無視
+                }
+            }
+
+            loadFromStorage() {
+                try {
+                    const saved = localStorage.getItem('todos');
+                    if (saved) {
+                        this.todos = JSON.parse(saved);
+                        this.render();
+                    }
+                } catch (e) {
+                    // 読み込みエラーは無視
+                }
+            }
+        }
+
+        // アプリケーション初期化
+        document.addEventListener('DOMContentLoaded', () => {
+            new TodoConverter();
+        });
+    </script>
+</body>
+</html>
